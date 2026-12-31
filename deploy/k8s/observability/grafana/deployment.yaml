@@ -98,13 +98,13 @@ spec:
             periodSeconds: 20
             failureThreshold: 3
           resources:
-            # 96Mi request, 256Mi limit: Grafana 13 idle ~120-180Mi, có plugin logs.
+            # Grafana 13 + plugin logs + built-in apps cần thêm RAM khi khởi động/truy vấn.
             requests:
               cpu: 64m
-              memory: 96Mi
+              memory: 128Mi
             limits:
               cpu: 400m
-              memory: 256Mi
+              memory: 512Mi
       volumes:
         # PVC 1Gi để giữ contact point/alert state tạo trong UI khi pod restart.
         - name: storage
