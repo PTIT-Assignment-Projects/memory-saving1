@@ -55,11 +55,10 @@ spec:
               value: memory-saving-test1-grafana.vucongtuanduong.dpdns.org
             - name: GF_SERVER_ROOT_URL
               value: https://memory-saving-test1-grafana.vucongtuanduong.dpdns.org
-            # Plugin datasource VictoriaLogs (cài lúc khởi động, cần internet).
-            - name: GF_PLUGINS_PREINSTALL
-              value: "victoriametrics-logs-datasource@0.36.1"
+            # Plugin datasource VictoriaLogs (cài đồng bộ trước khi Grafana start, cần internet).
+            # GF_PLUGINS_PREINSTALL_SYNC là danh sách plugin, không phải boolean.
             - name: GF_PLUGINS_PREINSTALL_SYNC
-              value: "true"
+              value: "victoriametrics-logs-datasource@0.36.1"
             - name: GF_LOG_MODE
               value: console
           volumeMounts:

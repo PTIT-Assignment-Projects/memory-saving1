@@ -46,11 +46,11 @@ spec:
           readinessProbe:
             httpGet:
               path: /readyz
-              port: http
+              port: telemetry
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: /livez
               port: http
             periodSeconds: 20
             failureThreshold: 3
