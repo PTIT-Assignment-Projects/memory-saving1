@@ -24,7 +24,9 @@ data:
   KYUC_SESSION_TTL: 720h
   KYUC_CATALOG_URL: http://kyuc-catalog:8080
   KYUC_WORKER_URL: http://kyuc-worker:8080
-  KYUC_CATALOG_TIMEOUT: 2s
+  # ClaimAsset mất nhiều round-trip tới Neon (Begin/select/insert/commit/refresh);
+  # 2s quá sát khi VM xa region Neon nên catalog bị context canceled trước khi trả lời.
+  KYUC_CATALOG_TIMEOUT: 5s
   KYUC_CATALOG_RETRIES: "2"
   KYUC_MAX_UPLOAD_BYTES: "26214400"
   KYUC_PRESIGN_PUT_TTL: 10m
