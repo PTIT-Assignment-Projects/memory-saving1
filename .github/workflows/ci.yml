@@ -1,0 +1,251 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "deploy/k8s/overlays/local/kustomization.yaml"
+      - "docs/**"
+      - "**.md"
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/kyuc
+
+jobs:
+  test:
+    name: Test (vet + unit + integration)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kyuc
+          POSTGRES_PASSWORD: kyuc
+          POSTGRES_DB: kyuc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kyuc -d kyuc_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Check formatting
+        run: |
+          files="$(gofmt -l cmd internal)"
+          if [ -n "$files" ]; then
+            echo "gofmt needed for:"
+            echo "$files"
+            exit 1
+          fi
+      - name: go vet
+        run: go vet ./...
+      - name: go test -race (unit + integration Postgres)
+        env:
+          KYUC_TEST_DATABASE_URL: postgres://kyuc:kyuc@localhost:5432/kyuc_test?sslmode=disable
+        run: go test -race ./...
+      - name: Build static binary
+        run: CGO_ENABLED=0 go build -trimpath -o /tmp/kyuc ./cmd/kyuc
+
+  migrations:
+    name: Migrations up/down + checksum guard
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kyuc
+          POSTGRES_PASSWORD: kyuc
+          POSTGRES_DB: kyuc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kyuc -d kyuc_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build binary
+        run: CGO_ENABLED=0 go build -o /tmp/kyuc ./cmd/kyuc
+      - name: Up / down to 0 / up cho từng service (Postgres container)
+        env:
+          DSN: postgres://kyuc:kyuc@localhost:5432/kyuc_test?sslmode=disable
+        run: |
+          set -euo pipefail
+          for svc in gateway catalog media search-backup; do
+            var="KYUC_$(echo "$svc" | tr 'a-z-' 'A-Z_')_DATABASE_URL"
+            export "$var=$DSN"
+          done
+          for svc in gateway catalog media search-backup; do
+            echo "== $svc: up"
+            /tmp/kyuc migrate --service "$svc"
+            echo "== $svc: down to 0"
+            /tmp/kyuc migrate --service "$svc" --down-to 0
+            echo "== $svc: up again"
+            /tmp/kyuc migrate --service "$svc"
+          done
+      - name: Checksum guard — sửa migration đã áp dụng phải fail
+        env:
+          KYUC_GATEWAY_DATABASE_URL: postgres://kyuc:kyuc@localhost:5432/kyuc_test?sslmode=disable
+        run: |
+          set -euo pipefail
+          echo "-- tampered after apply" >> internal/gateway/migrations/00001_init.sql
+          if /tmp/kyuc migrate --service gateway; then
+            echo "::error::migrate accepted a modified migration"
+            git checkout -- internal/gateway/migrations/00001_init.sql
+            exit 1
+          fi
+          git checkout -- internal/gateway/migrations/00001_init.sql
+          echo "checksum guard OK"
+
+  migration-guard:
+    name: Không sửa migration đã merge
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check migration immutability vs base
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+          chmod +x scripts/check-migrations.sh
+          ./scripts/check-migrations.sh
+
+  sqlc:
+    name: sqlc generated code in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install sqlc v1.32.0 (prebuilt)
+        run: |
+          set -euo pipefail
+          curl -sSL -o /tmp/sqlc.tar.gz https://github.com/sqlc-dev/sqlc/releases/download/v1.32.0/sqlc_1.32.0_linux_amd64.tar.gz
+          sudo tar -xzf /tmp/sqlc.tar.gz -C /usr/local/bin sqlc
+          sqlc version
+      - name: Generate and verify no diff
+        run: |
+          set -euo pipefail
+          sqlc generate
+          git diff --exit-code -- internal/gateway/db internal/catalog/db internal/media/db
+
+  frontend:
+    name: Frontend build (React + Ant Design)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install + typecheck + build
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+  manifests:
+    name: Kustomize render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render app + observability overlays
+        run: |
+          set -euo pipefail
+          if ! command -v kubectl >/dev/null; then
+            curl -sSL -o /tmp/kubectl "https://dl.k8s.io/release/$(curl -sL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+            chmod +x /tmp/kubectl
+            sudo mv /tmp/kubectl /usr/local/bin/kubectl
+          fi
+          kubectl kustomize deploy/k8s/overlays/local >/dev/null
+          kubectl kustomize deploy/k8s/observability >/dev/null
+          echo "kustomize OK"
+
+  image:
+    name: Build image + GitOps tag bump
+    needs: [test, migrations, sqlc, manifests, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compute immutable tag
+        id: tag
+        run: echo "tag=sha-$(echo "${GITHUB_SHA}" | cut -c1-7)" >> "$GITHUB_OUTPUT"
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Login to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: ${{ github.event_name == 'push' }}
+          platforms: linux/amd64
+          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+          build-args: |
+            VERSION=${{ steps.tag.outputs.tag }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Bump image tag in Git (deploy commit)
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          owner_lc="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          sed -i -E \
+            "s#newName: ghcr.io/[^/]+/kyuc#newName: ghcr.io/${owner_lc}/kyuc#; s#newTag: .*#newTag: ${TAG}#" \
+            deploy/k8s/overlays/local/kustomization.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/k8s/overlays/local/kustomization.yaml
+          if git diff --cached --quiet; then
+            echo "image tag already pinned to ${TAG}"
+            exit 0
+          fi
+          git commit -m "chore(deploy): pin kyuc image to ${TAG} [skip ci]"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              echo "pushed tag bump ${TAG}"
+              exit 0
+            fi
+            git pull --rebase origin main
+          done
+          echo "::error::could not push tag bump (kiểm tra branch protection / contents: write)" >&2
+          exit 1

@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kyuc
+resources:
+  - ../../base
+  - ingress.yaml
+# CI tự cập nhật newName/newTag sau mỗi lần build main; không dùng tag :latest.
+images:
+  - name: kyuc
+    newName: ghcr.io/ptit-assignment-projects/kyuc
+    newTag: sha-0000000

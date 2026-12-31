@@ -1,0 +1,346 @@
+# Alert rules provision sẵn cho Grafana Alerting. Contact point (webhook/Telegram/email)
+# thêm trong Grafana UI (Alerting → Contact points) hoặc mở rộng file này.
+# Rule backup-failed chỉ có dữ liệu khi search-backup expose metric từ M5 (noDataState: OK).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-alerting
+data:
+  alerting.yaml: |-
+    apiVersion: 1
+    groups:
+      - orgId: 1
+        name: kyuc
+        folder: Ký Ức
+        interval: 1m
+        rules:
+          - uid: kyuc-pod-restarts
+            title: "Pod OOM / restart"
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 600
+                  to: 0
+                datasourceUid: victoriametrics
+                model:
+                  datasource:
+                    type: prometheus
+                    uid: victoriametrics
+                  editorMode: code
+                  expr: "increase(kube_pod_container_status_restarts_total{namespace=\"kyuc\"}[10m]) > 0 or kube_pod_container_status_last_terminated_reason{namespace=\"kyuc\",reason=\"OOMKilled\"} == 1"
+                  instant: true
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  range: false
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: A
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  reducer: last
+                  refId: B
+                  type: reduce
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  conditions:
+                    - evaluator:
+                        params:
+                          - 0
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                          - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: B
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  refId: C
+                  type: threshold
+            noDataState: OK
+            execErrState: Error
+            for: 0s
+            annotations:
+              summary: "Pod trong namespace kyuc vừa restart hoặc bị OOMKilled."
+              description: "Xem: kubectl -n kyuc get pods; kubectl -n kyuc describe pod <pod>; kubectl -n kyuc logs <pod> --previous. Kiểm tra limit RAM và dashboard Pod RAM."
+            labels:
+              severity: warning
+            isPaused: false
+          - uid: kyuc-job-dead
+            title: "Media job dead-letter"
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 600
+                  to: 0
+                datasourceUid: victoriametrics
+                model:
+                  datasource:
+                    type: prometheus
+                    uid: victoriametrics
+                  editorMode: code
+                  expr: "sum(kyuc_jobs{status=\"dead\"}) > 0"
+                  instant: true
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  range: false
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: A
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  reducer: last
+                  refId: B
+                  type: reduce
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  conditions:
+                    - evaluator:
+                        params:
+                          - 0
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                          - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: B
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  refId: C
+                  type: threshold
+            noDataState: OK
+            execErrState: Error
+            for: 0s
+            annotations:
+              summary: "Có job trong media-worker đã dead-letter sau khi hết retry."
+              description: "Kiểm tra log pod kyuc-worker (JSON có job_id, error) và bảng media.jobs. Sửa nguyên nhân rồi upload lại ảnh để tạo event mới."
+            labels:
+              severity: critical
+            isPaused: false
+          - uid: kyuc-storage-80
+            title: "Storage đạt 80% hạn mức miễn phí"
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 600
+                  to: 0
+                datasourceUid: victoriametrics
+                model:
+                  datasource:
+                    type: prometheus
+                    uid: victoriametrics
+                  editorMode: code
+                  expr: "max by (provider) (kyuc_storage_used_bytes / kyuc_storage_quota_bytes) > 0.8"
+                  instant: true
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  range: false
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: A
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  reducer: last
+                  refId: B
+                  type: reduce
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  conditions:
+                    - evaluator:
+                        params:
+                          - 0
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                          - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: B
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  refId: C
+                  type: threshold
+            noDataState: OK
+            execErrState: Error
+            for: 5m
+            annotations:
+              summary: "Một storage provider đã dùng hơn 80% hạn mức miễn phí."
+              description: "Kiểm tra dung lượng bucket Backblaze B2 trong dashboard hoặc B2 console. Khi chạm 90% quota cấu hình, cần dọn/xoá ảnh hoặc tăng quota."
+            labels:
+              severity: warning
+            isPaused: false
+          - uid: kyuc-storage-90
+            title: "Storage đạt 90% hạn mức miễn phí"
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 600
+                  to: 0
+                datasourceUid: victoriametrics
+                model:
+                  datasource:
+                    type: prometheus
+                    uid: victoriametrics
+                  editorMode: code
+                  expr: "max by (provider) (kyuc_storage_used_bytes / kyuc_storage_quota_bytes) > 0.9"
+                  instant: true
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  range: false
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: A
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  reducer: last
+                  refId: B
+                  type: reduce
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  conditions:
+                    - evaluator:
+                        params:
+                          - 0
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                          - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: B
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  refId: C
+                  type: threshold
+            noDataState: OK
+            execErrState: Error
+            for: 0s
+            annotations:
+              summary: "Một storage provider đã dùng hơn 90% hạn mức miễn phí."
+              description: "Provider đầu tiên đã vượt soft cap; ảnh mới sẽ tràn sang provider thứ hai (nếu có). Chuẩn bị dọn/export hoặc thêm provider theo Storage Router."
+            labels:
+              severity: critical
+            isPaused: false
+          - uid: kyuc-backup-failed
+            title: "Backup catalog thất bại"
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 600
+                  to: 0
+                datasourceUid: victoriametrics
+                model:
+                  datasource:
+                    type: prometheus
+                    uid: victoriametrics
+                  editorMode: code
+                  expr: "increase(kyuc_backup_runs_total{status=\"failed\"}[24h]) > 0 or (time() - kyuc_backup_last_success_timestamp_seconds) > 129600"
+                  instant: true
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  range: false
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: A
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  reducer: last
+                  refId: B
+                  type: reduce
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  conditions:
+                    - evaluator:
+                        params:
+                          - 0
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                          - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: B
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  refId: C
+                  type: threshold
+            noDataState: OK
+            execErrState: Error
+            for: 0s
+            annotations:
+              summary: "Backup catalog hằng ngày thất bại hoặc không có backup thành công trong 36 giờ."
+              description: "Metric do search-backup expose từ M5. Kiểm tra log pod kyuc-search-backup, quyền ghi bucket backup và thử khôi phục bản dump gần nhất."
+            labels:
+              severity: critical
+            isPaused: false

@@ -1,0 +1,32 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    schema: "internal/gateway/migrations"
+    queries: "internal/gateway/queries"
+    gen:
+      go:
+        package: "gatewaydb"
+        out: "internal/gateway/db"
+        sql_package: "pgx/v5"
+        emit_empty_slices: true
+        emit_interface: false
+  - engine: "postgresql"
+    schema: "internal/catalog/migrations"
+    queries: "internal/catalog/queries"
+    gen:
+      go:
+        package: "catalogdb"
+        out: "internal/catalog/db"
+        sql_package: "pgx/v5"
+        emit_empty_slices: true
+        emit_interface: false
+  - engine: "postgresql"
+    schema: "internal/media/migrations"
+    queries: "internal/media/queries"
+    gen:
+      go:
+        package: "mediadb"
+        out: "internal/media/db"
+        sql_package: "pgx/v5"
+        emit_empty_slices: true
+        emit_interface: false

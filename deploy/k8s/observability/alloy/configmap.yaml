@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alloy-config
+data:
+  config.alloy: |
+    // Thu log stdout của mọi pod trong namespace kyuc + observability qua Kubernetes API
+    // (không cần hostPath /var/log/pods) và đẩy sang VictoriaLogs bằng Loki push API.
+    discovery.kubernetes "pods" {
+      role = "pod"
+      namespaces {
+        names = ["kyuc", "observability"]
+      }
+    }
+
+    discovery.relabel "pods" {
+      targets = discovery.kubernetes.pods.targets
+
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label  = "namespace"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_name"]
+        target_label  = "container"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_component"]
+        target_label  = "component"
+      }
+    }
+
+    loki.source.kubernetes "pods" {
+      targets    = discovery.relabel.pods.output
+      forward_to = [loki.write.victorialogs.receiver]
+    }
+
+    loki.write "victorialogs" {
+      endpoint {
+        url = "http://victorialogs.observability.svc.cluster.local:9428/insert/loki/api/v1/push?_stream_fields=namespace,pod,container,component"
+      }
+    }

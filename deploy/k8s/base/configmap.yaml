@@ -1,0 +1,43 @@
+# Cấu hình không bí mật dùng chung cho các pod Ký Ức.
+# Storage dùng Backblaze B2 (không dùng Cloudflare R2); sửa ENDPOINT/BUCKET/QUOTA theo tài khoản B2 của bạn.
+# Secret nằm trong K8s Secret tạo thủ công.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kyuc-config
+data:
+  KYUC_LOG_LEVEL: info
+  KYUC_TIMEZONE: Asia/Ho_Chi_Minh
+  KYUC_TRACE_SAMPLE_RATIO: "0.1"
+  # API gateway public hostname (khớp deploy/k8s/overlays/local/ingress.yaml).
+  # FE: https://memory-saving-test1-fe.vucongtuanduong.dpdns.org (Vercel, rewrite /api → host này)
+  # Grafana/ArgoCD: ingress riêng trong observability/argocd (xem docs/cloudflare-tunnel.md).
+  KYUC_PUBLIC_BASE_URL: https://memory-saving-test1-api.vucongtuanduong.dpdns.org
+  # URL FE: GET / trên API gateway redirect 302 sang đây.
+  KYUC_FRONTEND_URL: https://memory-saving-test1-fe.vucongtuanduong.dpdns.org
+  KYUC_COOKIE_SECURE: "true"
+  # CORS cho FE cross-origin (chỉ cần khi FE gọi trực tiếp API, không qua Vercel rewrite /api).
+  # Để trống khi FE gọi same-origin /api qua vercel.json. Khi đặt (vd
+  # https://memory-saving-test1-fe.vucongtuanduong.dpdns.org), cookie tự chuyển SameSite=None (cần HTTPS).
+  # Nhiều origin cách nhau dấu phẩy.
+  KYUC_FRONTEND_ORIGINS: ""
+  KYUC_SESSION_TTL: 720h
+  KYUC_CATALOG_URL: http://kyuc-catalog:8080
+  KYUC_WORKER_URL: http://kyuc-worker:8080
+  KYUC_CATALOG_TIMEOUT: 2s
+  KYUC_CATALOG_RETRIES: "2"
+  KYUC_MAX_UPLOAD_BYTES: "26214400"
+  KYUC_PRESIGN_PUT_TTL: 10m
+  KYUC_PRESIGN_GET_TTL: 15m
+  # Storage: chỉ dùng Backblaze B2 (soft cap 90% dùng cho alert hạn mức).
+  KYUC_STORAGE_PROVIDERS: b2
+  KYUC_STORAGE_SOFT_CAP: "0.9"
+  KYUC_B2_ENDPOINT: https://s3.us-west-004.backblazeb2.com
+  KYUC_B2_REGION: us-west-004
+  KYUC_B2_BUCKET: kyuc-originals
+  KYUC_B2_PATH_STYLE: "true"
+  KYUC_B2_QUOTA_BYTES: "10737418240"
+  # Outbox/worker ngủ tới 10 phút khi rỗng để Neon scale-to-zero (ngưỡng Neon là 5 phút).
+  KYUC_OUTBOX_IDLE_FALLBACK: 10m
+  KYUC_OUTBOX_BATCH_SIZE: "5"
+  KYUC_WORKER_IDLE_FALLBACK: 10m

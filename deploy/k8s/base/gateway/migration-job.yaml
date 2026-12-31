@@ -1,0 +1,57 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kyuc-migrate-gateway
+  labels:
+    app.kubernetes.io/name: kyuc
+    app.kubernetes.io/component: migrate-gateway
+    app.kubernetes.io/part-of: kyuc
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kyuc
+        app.kubernetes.io/component: migrate-gateway
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      # Secret tuỳ chọn (scripts/create-secrets.sh tạo nếu GHCR package private); thiếu secret chỉ cảnh báo, pull public vẫn chạy.
+      imagePullSecrets:
+        - name: kyuc-ghcr
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kyuc
+          image: kyuc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["migrate", "--service", "gateway"]
+          env:
+            - name: KYUC_LOG_LEVEL
+              value: info
+            - name: KYUC_GATEWAY_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: kyuc-gateway-db
+                  key: database-url
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi

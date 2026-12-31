@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: victoriametrics-scrape
+data:
+  scrape.yml: |
+    scrape_configs:
+      - job_name: kyuc-apps
+        metrics_path: /metrics
+        static_configs:
+          - targets:
+              - kyuc-api.kyuc.svc.cluster.local:8080
+              - kyuc-catalog.kyuc.svc.cluster.local:8080
+              - kyuc-worker.kyuc.svc.cluster.local:8080
+              - kyuc-search-backup.kyuc.svc.cluster.local:8080
+            labels:
+              cluster: local
+      - job_name: kube-state-metrics
+        static_configs:
+          - targets:
+              - kube-state-metrics.observability.svc.cluster.local:8080
+      - job_name: cadvisor
+        kubernetes_sd_configs:
+          - role: node
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        metrics_path: /metrics/cadvisor
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: instance

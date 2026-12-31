@@ -1,0 +1,11 @@
+.git
+.github
+.env
+.env.*
+*.md
+docs
+deploy
+scripts
+bin
+dist
+frontend

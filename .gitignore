@@ -1,0 +1,31 @@
+# Local env / secrets
+.env
+.env.local
+.env.secrets
+.env.*.local
+*.pem
+*.key
+*.crt
+!.github/**/*.pem
+
+# Frontend / JS (frontend/.gitignore cũng có các dòng tương ứng)
+node_modules/
+.vercel/
+*.tsbuildinfo
+
+# Go
+/bin/
+/dist/
+/kyuc
+*.test
+*.out
+coverage.html
+
+# Local tooling
+/.sqlc/
+/.cache/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/

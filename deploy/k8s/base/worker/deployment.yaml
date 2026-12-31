@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kyuc-worker
+  labels:
+    app.kubernetes.io/name: kyuc
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: kyuc
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kyuc
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kyuc
+        app.kubernetes.io/component: worker
+        app.kubernetes.io/part-of: kyuc
+    spec:
+      automountServiceAccountToken: false
+      # Secret tuỳ chọn (scripts/create-secrets.sh tạo nếu GHCR package private); thiếu secret chỉ cảnh báo, pull public vẫn chạy.
+      imagePullSecrets:
+        - name: kyuc-ghcr
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kyuc
+          image: kyuc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["worker"]
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: kyuc-config
+          env:
+            - name: KYUC_DB_MAX_CONNS
+              value: "2"
+            - name: KYUC_MEDIA_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: kyuc-media-db
+                  key: database-url
+            - name: KYUC_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: kyuc-internal
+                  key: token
+            - name: KYUC_B2_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: kyuc-storage
+                  key: b2-access-key-id
+                  optional: true
+            - name: KYUC_B2_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: kyuc-storage
+                  key: b2-secret-access-key
+                  optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 12
+          resources:
+            # 64Mi request: RSS đo local ~28Mi; buffer EXIF 512KiB + stream SHA-256 32KiB.
+            # 256Mi limit: dự phòng decode ảnh lớn ở M2 (thumbnail) mà không OOM cả node.
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi

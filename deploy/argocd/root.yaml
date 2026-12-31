@@ -1,0 +1,25 @@
+# App-of-apps: apply một lần sau khi cài ArgoCD, sau đó ArgoCD tự quản lý các Application con.
+# repoURL bên dưới được đặt bằng: ./scripts/set-repo-url.sh https://github.com/<owner>/<repo>.git
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyuc-root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/PTIT-Assignment-Projects/memory-saving1.git
+    targetRevision: main
+    path: deploy/argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+      - ApplyOutOfSyncOnly=true

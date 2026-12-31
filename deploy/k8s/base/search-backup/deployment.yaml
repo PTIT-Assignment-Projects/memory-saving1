@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kyuc-search-backup
+  labels:
+    app.kubernetes.io/name: kyuc
+    app.kubernetes.io/component: search-backup
+    app.kubernetes.io/part-of: kyuc
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kyuc
+      app.kubernetes.io/component: search-backup
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kyuc
+        app.kubernetes.io/component: search-backup
+        app.kubernetes.io/part-of: kyuc
+    spec:
+      automountServiceAccountToken: false
+      # Secret tuỳ chọn (scripts/create-secrets.sh tạo nếu GHCR package private); thiếu secret chỉ cảnh báo, pull public vẫn chạy.
+      imagePullSecrets:
+        - name: kyuc-ghcr
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kyuc
+          image: kyuc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["search-backup"]
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: kyuc-config
+          env:
+            - name: KYUC_DB_MAX_CONNS
+              value: "1"
+            - name: KYUC_SEARCH_BACKUP_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: kyuc-search-backup-db
+                  key: database-url
+            - name: KYUC_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: kyuc-internal
+                  key: token
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 12
+          resources:
+            # 32Mi request: RSS đo local ~22Mi; 128Mi limit cho backup dump stream ở M5.
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi

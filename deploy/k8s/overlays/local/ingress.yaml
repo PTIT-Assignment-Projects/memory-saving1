@@ -1,0 +1,28 @@
+# API gateway. Ingress chỉ nhận HTTP ở Traefik entrypoint "web";
+# TLS/DNS do Cloudflare Tunnel đảm nhiệm (cloudflared chạy trên host, trỏ public hostname
+# memory-saving-test1-api.vucongtuanduong.dpdns.org về Traefik http://127.0.0.1:80 hoặc NodePort/port-forward).
+# Không khai báo tls: trong Ingress — không có cert nào trong cluster. Xem docs/cloudflare-tunnel.md.
+# Các hostname khác: FE trên Vercel (memory-saving-test1-fe...), Grafana ingress trong
+# deploy/k8s/observability/grafana/ingress.yaml, ArgoCD ingress trong deploy/argocd/ingress.yaml.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kyuc
+  labels:
+    app.kubernetes.io/name: kyuc
+    app.kubernetes.io/part-of: kyuc
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: memory-saving-test1-api.vucongtuanduong.dpdns.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kyuc-api
+                port:
+                  number: 8080
