@@ -32,9 +32,9 @@ data:
   # Storage: chỉ dùng Backblaze B2 (soft cap 90% dùng cho alert hạn mức).
   KYUC_STORAGE_PROVIDERS: b2
   KYUC_STORAGE_SOFT_CAP: "0.9"
-  KYUC_B2_ENDPOINT: https://s3.us-west-004.backblazeb2.com
-  KYUC_B2_REGION: us-west-004
-  KYUC_B2_BUCKET: kyuc-originals
+  KYUC_B2_ENDPOINT: https://s3.eu-central-003.backblazeb2.com
+  KYUC_B2_REGION: eu-central-003
+  KYUC_B2_BUCKET: image-mine
   KYUC_B2_PATH_STYLE: "true"
   KYUC_B2_QUOTA_BYTES: "10737418240"
   # Outbox/worker ngủ tới 10 phút khi rỗng để Neon scale-to-zero (ngưỡng Neon là 5 phút).

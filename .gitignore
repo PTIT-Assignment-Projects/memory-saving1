@@ -29,3 +29,4 @@ coverage.html
 .DS_Store
 .idea/
 .vscode/
+cloudflare_tunnel_run.sh

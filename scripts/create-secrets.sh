@@ -15,10 +15,45 @@ if [ ! -f "$ENV_FILE" ]; then
   echo "Không thấy file env: $ENV_FILE (tạo từ .env.example hoặc dùng .env đã có sẵn)" >&2
   exit 1
 fi
-set -a
-# shellcheck disable=SC1090
-. "$ENV_FILE"
-set +a
+# Đọc .env theo dạng KEY=VALUE thay vì shell-source: DSN Neon thường có '&'
+# (?sslmode=require&channel_binding=require); nếu source trực tiếp, '&' không quote
+# sẽ chạy nền phép gán và biến bị rỗng.
+load_env_file() {
+  local file="$1" line key value
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    [ -z "$line" ] && continue
+    case "$line" in \#*) continue ;; esac
+    case "$line" in
+      export[[:space:]]*)
+        line="${line#export}"
+        line="${line#"${line%%[![:space:]]*}"}"
+        ;;
+    esac
+    if [[ ! "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$ ]]; then
+      echo "Dòng không hợp lệ trong $file (cần KEY=VALUE): ${line%%=*}" >&2
+      exit 1
+    fi
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    if [[ "$value" == \'*\' ]]; then
+      value="${value#\'}"
+      value="${value%\'}"
+    elif [[ "$value" == \"*\" ]]; then
+      value="${value#\"}"
+      value="${value%\"}"
+    else
+      value="${value%%[[:space:]]#*}"
+      value="${value%"${value##*[![:space:]]}"}"
+    fi
+    printf -v "$key" '%s' "$value"
+    export "$key"
+  done < "$file"
+}
+
+load_env_file "$ENV_FILE"
 
 command -v kubectl >/dev/null || { echo "cần kubectl" >&2; exit 1; }
 
