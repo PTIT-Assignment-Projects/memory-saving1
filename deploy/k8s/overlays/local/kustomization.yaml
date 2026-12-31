@@ -8,4 +8,4 @@ resources:
 images:
   - name: kyuc
     newName: ghcr.io/ptit-assignment-projects/kyuc
-    newTag: sha-0000000
+    newTag: sha-66be31c
