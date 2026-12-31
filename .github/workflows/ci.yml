@@ -108,13 +108,22 @@ jobs:
           KYUC_GATEWAY_DATABASE_URL: postgres://kyuc:kyuc@localhost:5432/kyuc_test?sslmode=disable
         run: |
           set -euo pipefail
+          trap 'git checkout -- internal/gateway/migrations/00001_init.sql' EXIT
           echo "-- tampered after apply" >> internal/gateway/migrations/00001_init.sql
-          if /tmp/kyuc migrate --service gateway; then
+          CGO_ENABLED=0 go build -o /tmp/kyuc-tampered ./cmd/kyuc
+          set +e
+          out="$(/tmp/kyuc-tampered migrate --service gateway 2>&1)"
+          code=$?
+          set -e
+          echo "$out"
+          if [ "$code" -eq 0 ]; then
             echo "::error::migrate accepted a modified migration"
-            git checkout -- internal/gateway/migrations/00001_init.sql
             exit 1
           fi
-          git checkout -- internal/gateway/migrations/00001_init.sql
+          if ! grep -q "modified after being applied" <<<"$out"; then
+            echo "::error::migrate failed for an unexpected reason"
+            exit 1
+          fi
           echo "checksum guard OK"
 
   migration-guard:
