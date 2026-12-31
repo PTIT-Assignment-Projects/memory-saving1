@@ -20,7 +20,7 @@ data:
   # Để trống khi FE gọi same-origin /api qua vercel.json. Khi đặt (vd
   # https://memory-saving-test1-fe.vucongtuanduong.dpdns.org), cookie tự chuyển SameSite=None (cần HTTPS).
   # Nhiều origin cách nhau dấu phẩy.
-  KYUC_FRONTEND_ORIGINS: ""
+  KYUC_FRONTEND_ORIGINS: "https://memory-saving-test1-fe.vucongtuanduong.dpdns.org,http://localhost:5173"
   KYUC_SESSION_TTL: 720h
   KYUC_CATALOG_URL: http://kyuc-catalog:8080
   KYUC_WORKER_URL: http://kyuc-worker:8080
